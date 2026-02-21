@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Doctor Dashboard — MedVault</title>
+    <link rel="stylesheet" href="css/styles.css">
+    <style>
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+
+        .schedule-row {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            padding: 0.8rem 1.2rem;
+            background: var(--card-bg);
+            border-radius: var(--border-radius-sm);
+            margin-bottom: 0.5rem;
+            box-shadow: 0 2px 8px rgba(30, 95, 116, 0.07);
+        }
+
+        .schedule-time {
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: var(--teal-dark);
+            min-width: 70px;
+        }
+
+        .schedule-patient {
+            flex: 1;
+            font-size: 0.85rem;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="navbar-mount"></div>
+    <div class="page-container">
+        <!-- Welcome -->
+        <div
+            style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.5rem;flex-wrap:wrap;gap:1rem;">
+            <div>
+                <h2 id="doc-welcome" style="font-size:1.3rem;font-weight:700;color:var(--navy);">Welcome, Doctor 👋</h2>
+                <p class="text-muted" style="font-size:0.82rem;" id="doc-sub">Manage your appointments and patients</p>
+            </div>
+            <button class="btn btn-outline btn-sm" onclick="window.location.href='doctor-profile.html'">👤 My
+                Profile</button>
+        </div>
+
+        <!-- Stats -->
+        <div class="stats-grid" id="stats-grid"></div>
+
+        <!-- Tabs -->
+        <div class="tab-nav">
+            <button class="tab-item active" id="dtab-requests" onclick="switchDTab('requests')">📋 Requests</button>
+            <button class="tab-item" id="dtab-accepted" onclick="switchDTab('accepted')">✅ Accepted</button>
+            <button class="tab-item" id="dtab-schedule" onclick="switchDTab('schedule')">📅 Today's Schedule</button>
+            <button class="tab-item" id="dtab-patients" onclick="switchDTab('patients')">👥 My Patients</button>
+        </div>
+
+        <!-- Request Cards -->
+        <div id="dtab-requests-content">
+            <h3
+                style="font-size:0.75rem;letter-spacing:2px;color:var(--text-muted);font-weight:700;text-transform:uppercase;margin-bottom:1rem;">
+                REQUEST</h3>
+            <div id="requests-list"></div>
+        </div>
+
+        <!-- Accepted -->
+        <div id="dtab-accepted-content" class="hidden">
+            <div id="accepted-list"></div>
+        </div>
+
+        <!-- Schedule -->
+        <div id="dtab-schedule-content" class="hidden">
+            <div class="card mb-2" style="padding:1rem 1.5rem;">
+                <div class="form-label">Set Availability</div>
+                <div style="display:flex;gap:1rem;flex-wrap:wrap;margin-top:0.6rem;">
+                    <select class="form-select" id="avail-day" style="width:auto;">
+                        <option>Monday</option>
+                        <option>Tuesday</option>
+                        <option>Wednesday</option>
+                        <option>Thursday</option>
+                        <option>Friday</option>
+                        <option>Saturday</option>
+                    </select>
+                    <input type="time" class="form-input" id="avail-start" value="09:00" style="width:auto;">
+                    <span style="align-self:center;color:var(--text-muted);">to</span>
+                    <input type="time" class="form-input" id="avail-end" value="17:00" style="width:auto;">
+                    <button class="btn btn-primary btn-sm" onclick="saveAvailability()">Save</button>
+                </div>
+            </div>
+            <div id="schedule-list"></div>
+        </div>
+
+        <!-- Patients -->
+        <div id="dtab-patients-content" class="hidden">
+            <div id="patients-list"></div>
+        </div>
+    </div>
+
+    <!-- View Patient Records Modal -->
+    <div class="modal-overlay" id="records-modal">
+        <div class="modal" style="max-width:580px;">
+            <div style="display:flex;justify-content:space-between;margin-bottom:1rem;">
+                <h3 class="modal-title" id="records-modal-title" style="margin:0;"></h3>
+                <button onclick="closeRecordsModal()"
+                    style="background:none;border:none;font-size:1.3rem;cursor:pointer;">✕</button>
+            </div>
+            <div id="records-modal-content"></div>
+            <div class="modal-actions"><button class="btn btn-outline btn-sm"
+                    onclick="closeRecordsModal()">Close</button></div>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script>
+        const session = requireAuth(['doctor']);
+        if (!session) throw new Error('redirect');
+        document.getElementById('navbar-mount').innerHTML = renderNavbar('doctor');
+        document.getElementById('doc-welcome').textContent = `Welcome, ${session.name} 👋`;
+
+        let currentDTab = 'requests';
+        let allApts = [];
+
+        function renderStats() {
+            const pending = allApts.filter(a => a.status === 'pending').length;
+            const accepted = allApts.filter(a => a.status === 'accepted').length;
+            const completed = allApts.filter(a => a.status === 'completed').length;
+            const today = new Date().toISOString().split('T')[0];
+            const todayCount = allApts.filter(a => a.date === today && a.status === 'accepted').length;
+            document.getElementById('stats-grid').innerHTML = `
+        <div class="stat-card"><div class="stat-number">${pending}</div><div class="stat-label">Pending Requests</div></div>
+        <div class="stat-card"><div class="stat-number">${accepted}</div><div class="stat-label">Accepted</div></div>
+        <div class="stat-card"><div class="stat-number">${completed}</div><div class="stat-label">Completed</div></div>
+        <div class="stat-card"><div class="stat-number">${todayCount}</div><div class="stat-label">Today's Appointments</div></div>
+      `;
+        }
+
+        function switchDTab(tab) {
+            currentDTab = tab;
+            ['requests', 'accepted', 'schedule', 'patients'].forEach(t => {
+                document.getElementById(`dtab-${t}-content`).classList.toggle('hidden', t !== tab);
+                document.getElementById(`dtab-${t}`).classList.toggle('active', t === tab);
+            });
+            if (tab === 'requests') renderRequests();
+            if (tab === 'accepted') renderAccepted();
+            if (tab === 'schedule') renderSchedule();
+            if (tab === 'patients') renderPatients();
+        }
+
+        function renderRequests() {
+            const pending = allApts.filter(a => a.status === 'pending');
+            const el = document.getElementById('requests-list');
+            if (!pending.length) { el.innerHTML = `<div class="empty-state"><div class="empty-icon">✅</div><p>No pending appointment requests.</p></div>`; return; }
+            el.innerHTML = pending.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).map(apt => `
+        <div class="request-card">
+          <div class="request-info-grid">
+            <span class="label">Patient Name</span><span class="value">: ${apt.patientName}</span>
+            <span class="label">Email</span><span class="value">: ${apt.patientEmail || ''}</span>
+            <span class="label">Date</span><span class="value">: ${formatDate(apt.date)}, at ${apt.time}</span>
+          </div>
+          <div class="request-reason"><strong>Reason:</strong><br>"${apt.reason}"</div>
+          <div class="request-actions">
+            <button class="btn btn-primary btn-sm" onclick="updateAptStatus(${apt.id},'accepted')">Accept</button>
+            <button class="btn btn-danger btn-sm" onclick="updateAptStatus(${apt.id},'declined')">Decline</button>
+          </div>
+        </div>`).join('');
+        }
+
+        function renderAccepted() {
+            const accepted = allApts.filter(a => a.status === 'accepted' || a.status === 'completed');
+            const el = document.getElementById('accepted-list');
+            if (!accepted.length) { el.innerHTML = `<div class="empty-state"><div class="empty-icon">📋</div><p>No accepted appointments yet.</p></div>`; return; }
+            el.innerHTML = accepted.sort((a, b) => new Date(a.date) - new Date(b.date)).map(apt => `
+        <div class="request-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.5rem;">
+            <div><span class="fw-600">${apt.patientName}</span><span class="badge badge-${apt.status}" style="margin-left:0.6rem;">${apt.status}</span></div>
+            <span class="text-muted" style="font-size:0.78rem;">${formatDate(apt.date)} at ${apt.time}</span>
+          </div>
+          <div class="text-muted" style="font-size:0.82rem;font-style:italic;">${apt.reason}</div>
+          <div style="margin-top:0.8rem;">
+            ${apt.status === 'accepted' ? `<button class="btn btn-sm btn-success" onclick="updateAptStatus(${apt.id},'completed')">✅ Mark Complete</button>` : ''}
+          </div>
+        </div>`).join('');
+        }
+
+        function renderSchedule() {
+            const today = new Date().toISOString().split('T')[0];
+            const todayApts = allApts.filter(a => a.date === today && a.status === 'accepted');
+            const el = document.getElementById('schedule-list');
+            el.innerHTML = `<div class="form-label mb-1">Today — ${new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</div>`;
+            if (!todayApts.length) { el.innerHTML += `<div class="empty-state"><div class="empty-icon">📅</div><p>No appointments today.</p></div>`; return; }
+            el.innerHTML += todayApts.sort((a, b) => a.time.localeCompare(b.time)).map(a => `
+        <div class="schedule-row">
+          <div class="schedule-time">🕐 ${a.time}</div>
+          <div class="schedule-patient"><strong>${a.patientName}</strong><br><span class="text-muted" style="font-size:0.75rem;">${(a.reason || '').substring(0, 60)}</span></div>
+        </div>`).join('');
+        }
+
+        function renderPatients() {
+            const uniquePatients = [...new Map(allApts.map(a => [a.patientId, a])).values()];
+            const el = document.getElementById('patients-list');
+            if (!uniquePatients.length) { el.innerHTML = `<div class="empty-state"><div class="empty-icon">👥</div><p>No patients yet.</p></div>`; return; }
+            el.innerHTML = uniquePatients.map(a => {
+                const pApts = allApts.filter(x => x.patientId === a.patientId);
+                return `
+        <div class="record-row">
+          <div class="doctor-avatar">👤</div>
+          <div class="record-info">
+            <div class="record-name">${a.patientName}</div>
+            <div class="record-meta">${a.patientEmail || ''} • ${pApts.length} appointment(s)</div>
+          </div>
+        </div>`;
+            }).join('');
+        }
+
+        async function updateAptStatus(aptId, status) {
+            try {
+                await apiUpdateAppointmentStatus(aptId, status);
+                const apt = allApts.find(a => a.id === aptId);
+                if (apt) apt.status = status;
+                showToast(`Appointment ${status} successfully`);
+                renderStats();
+                if (status === 'accepted' || status === 'declined') renderRequests();
+                else renderAccepted();
+            } catch (e) { showToast(e.message, 'error'); }
+        }
+
+        function viewPatientRecords(patientId, patientName) {
+            document.getElementById('records-modal-title').textContent = `📁 Records — ${patientName}`;
+            document.getElementById('records-modal-content').textContent = 'Loading...';
+            document.getElementById('records-modal').classList.add('active');
+        }
+
+        function closeRecordsModal() {
+            document.getElementById('records-modal').classList.remove('active');
+        }
+
+        function saveAvailability() {
+            const day = document.getElementById('avail-day').value;
+            const start = document.getElementById('avail-start').value;
+            const end = document.getElementById('avail-end').value;
+            showToast(`Availability saved: ${day} ${start}–${end} ✅`);
+        }
+
+        document.getElementById('records-modal').addEventListener('click', function (e) { if (e.target === this) closeRecordsModal(); });
+
+        async function init() {
+            try {
+                allApts = await apiGetDoctorAppointments();
+                renderStats();
+                renderRequests();
+            } catch (e) {
+                document.getElementById('requests-list').innerHTML = `<p style="color:red">Could not load appointments. Is the backend running?</p>`;
+            }
+        }
+        init();
+    </script>
+</body>
+
+</html>

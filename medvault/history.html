@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>History — MedVault</title>
+    <link rel="stylesheet" href="css/styles.css">
+    <style>
+        .apt-card {
+            background: var(--card-bg);
+            border-radius: var(--border-radius);
+            padding: 1.2rem 1.5rem;
+            margin-bottom: 0.8rem;
+            box-shadow: var(--card-shadow);
+            display: flex;
+            align-items: flex-start;
+            gap: 1.2rem;
+        }
+
+        .apt-left {
+            flex: 1;
+        }
+
+        .apt-date {
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: var(--teal-dark);
+            line-height: 1;
+        }
+
+        .apt-month {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        .apt-meta {
+            font-size: 0.82rem;
+            color: var(--text-secondary);
+            margin-top: 0.3rem;
+        }
+
+        .apt-meta strong {
+            color: var(--text-primary);
+        }
+
+        .apt-reason {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            font-style: italic;
+            margin-top: 0.4rem;
+            max-width: 500px;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="navbar-mount"></div>
+    <div class="page-container">
+        <h1 class="page-title">HISTORY</h1>
+        <div class="tab-nav">
+            <button class="tab-item active" id="tab-appt" onclick="switchTab('appointments')">📅 Appointments</button>
+            <button class="tab-item" id="tab-records" onclick="switchTab('records')">📁 Medical Records</button>
+        </div>
+        <div class="filter-bar">
+            <span class="filter-label">⚙ FILTER</span>
+            <select class="form-select" id="filter-status" style="width:auto;padding:0.35rem 0.8rem;font-size:0.8rem;"
+                onchange="renderCurrent()">
+                <option value="all">All Status</option>
+                <option value="pending">Pending</option>
+                <option value="accepted">Accepted</option>
+                <option value="completed">Completed</option>
+                <option value="declined">Declined</option>
+            </select>
+        </div>
+        <div id="appt-section">
+            <div id="appt-list"></div>
+        </div>
+        <div id="records-section" class="hidden">
+            <div id="records-list"></div>
+        </div>
+    </div>
+
+    <!-- Feedback Modal -->
+    <div class="modal-overlay" id="feedback-modal">
+        <div class="modal">
+            <h3 class="modal-title">Leave Feedback ⭐</h3>
+            <div class="form-group">
+                <label class="form-label">Rating</label>
+                <div id="star-rating" style="display:flex;gap:0.4rem;margin-bottom:0.8rem;"></div>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Your Comments</label>
+                <textarea class="form-textarea" id="feedback-text" placeholder="Share your experience…"
+                    rows="4"></textarea>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-outline btn-sm" onclick="closeFeedbackModal()">Cancel</button>
+                <button class="btn btn-primary" onclick="submitFeedback()">Submit Feedback</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script>
+        const session = requireAuth(['patient']);
+        if (!session) throw new Error('redirect');
+        document.getElementById('navbar-mount').innerHTML = renderNavbar('patient');
+
+        let allApts = [];
+        let allRecs = [];
+        let currentTab = 'appointments';
+        let selectedRating = 0;
+        let feedbackAptId = null;
+
+        function switchTab(tab) {
+            currentTab = tab;
+            document.getElementById('tab-appt').classList.toggle('active', tab === 'appointments');
+            document.getElementById('tab-records').classList.toggle('active', tab === 'records');
+            document.getElementById('appt-section').classList.toggle('hidden', tab !== 'appointments');
+            document.getElementById('records-section').classList.toggle('hidden', tab !== 'records');
+            renderCurrent();
+        }
+
+        function renderCurrent() {
+            if (currentTab === 'appointments') renderAppointments();
+            else renderRecords();
+        }
+
+        function renderAppointments() {
+            const statusFilter = document.getElementById('filter-status').value;
+            const filtered = statusFilter === 'all' ? allApts : allApts.filter(a => a.status === statusFilter);
+            const el = document.getElementById('appt-list');
+
+            if (!filtered.length) {
+                el.innerHTML = `<div class="empty-state"><div class="empty-icon">📅</div><p>No appointments found.<br><a href="appointment.html" style="color:var(--teal-dark);font-weight:600;">Book your first appointment →</a></p></div>`;
+                return;
+            }
+
+            el.innerHTML = filtered.map(apt => {
+                const hasFeedback = apt.feedbackRating;
+                return `
+        <div class="apt-card">
+          <div style="text-align:center;min-width:50px;">
+            <div class="apt-date">${apt.date ? new Date(apt.date + 'T12:00:00').getDate() : '-'}</div>
+            <div class="apt-month">${apt.date ? new Date(apt.date + 'T12:00:00').toLocaleString('en-IN', { month: 'short' }) : ''}</div>
+          </div>
+          <div class="apt-left">
+            <div style="display:flex;align-items:center;gap:0.6rem;margin-bottom:0.3rem;">
+              <span class="card-title">${apt.doctorName}</span>
+              <span class="badge badge-${apt.status}">${apt.status.charAt(0).toUpperCase() + apt.status.slice(1)}</span>
+            </div>
+            <div class="apt-meta">🏥 <strong>${apt.hospitalName || ''}</strong> &nbsp;|&nbsp; 🕐 ${apt.time}</div>
+            <div class="apt-reason">"${apt.reason}"</div>
+            ${apt.status === 'accepted' || apt.status === 'completed' ? `
+              <div style="margin-top:0.6rem;">
+                ${!hasFeedback
+                            ? `<button class="btn btn-sm btn-outline" onclick="openFeedbackModal(${apt.id})">⭐ Leave Feedback</button>`
+                            : `<span class="text-muted" style="font-size:0.78rem;">⭐ ${'⭐'.repeat(apt.feedbackRating || 0)} — Feedback submitted</span>`}
+              </div>`: ''}
+          </div>
+          <div>
+            ${apt.status === 'pending' ? `<button class="btn btn-sm btn-danger" onclick="cancelAppt(${apt.id})">Cancel</button>` : ''}
+          </div>
+        </div>`;
+            }).join('');
+        }
+
+        function renderRecords() {
+            const el = document.getElementById('records-list');
+            if (!allRecs.length) {
+                el.innerHTML = `<div class="empty-state"><div class="empty-icon">📂</div><p>No records yet.<br><a href="records.html" style="color:var(--teal-dark);font-weight:600;">Upload a record →</a></p></div>`;
+                return;
+            }
+            el.innerHTML = allRecs.map(r => `
+        <div class="record-row">
+          <div class="record-icon">${r.icon || '📄'}</div>
+          <div class="record-info">
+            <div class="record-name">${r.name}</div>
+            <div class="record-meta">${r.category} • ${r.hospital} • ${r.uploadedAt ? formatDate(r.uploadedAt) : ''} • ${r.fileSize || ''}</div>
+          </div>
+          <div class="record-actions">
+            <button class="icon-btn danger" title="Delete" onclick="deleteRecord(${r.id})">🗑</button>
+          </div>
+        </div>`).join('');
+        }
+
+        async function cancelAppt(id) {
+            if (!confirm('Cancel this appointment?')) return;
+            try {
+                await apiCancelAppointment(id);
+                allApts = allApts.filter(a => a.id !== id);
+                showToast('Appointment cancelled', 'warning');
+                renderAppointments();
+            } catch (e) { showToast(e.message, 'error'); }
+        }
+
+        async function deleteRecord(id) {
+            if (!confirm('Delete this record?')) return;
+            try {
+                await apiDeleteRecord(id);
+                allRecs = allRecs.filter(r => r.id !== id);
+                showToast('Record deleted', 'warning');
+                renderRecords();
+            } catch (e) { showToast(e.message, 'error'); }
+        }
+
+        function openFeedbackModal(aptId) {
+            feedbackAptId = aptId;
+            selectedRating = 0;
+            document.querySelectorAll('.star').forEach(s => s.style.opacity = '0.3');
+            document.getElementById('feedback-text').value = '';
+            document.getElementById('feedback-modal').classList.add('active');
+        }
+        function closeFeedbackModal() { document.getElementById('feedback-modal').classList.remove('active'); }
+        function setRating(val) {
+            selectedRating = val;
+            document.querySelectorAll('.star').forEach(s => {
+                s.style.opacity = parseInt(s.dataset.val) <= val ? '1' : '0.3';
+            });
+        }
+        async function submitFeedback() {
+            if (!selectedRating) { showToast('Please select a rating', 'error'); return; }
+            const text = document.getElementById('feedback-text').value.trim();
+            try {
+                await apiSubmitFeedback(feedbackAptId, selectedRating, text);
+                const apt = allApts.find(a => a.id === feedbackAptId);
+                if (apt) { apt.feedbackRating = selectedRating; apt.status = 'completed'; }
+                closeFeedbackModal();
+                showToast('Feedback submitted! Thank you ✅');
+                renderAppointments();
+            } catch (e) { showToast(e.message, 'error'); }
+        }
+
+        document.getElementById('feedback-modal').addEventListener('click', function (e) {
+            if (e.target === this) closeFeedbackModal();
+        });
+
+        document.getElementById('star-rating').innerHTML = [1, 2, 3, 4, 5].map(n =>
+            `<span class="star" data-val="${n}" onclick="setRating(${n})" style="font-size:1.6rem;cursor:pointer;opacity:0.3;transition:opacity 0.2s;">⭐</span>`
+        ).join('');
+
+        async function init() {
+            try {
+                [allApts, allRecs] = await Promise.all([apiGetMyAppointments(), apiGetMyRecords()]);
+                renderAppointments();
+            } catch (e) {
+                document.getElementById('appt-list').innerHTML = `<p style="color:red">Could not load data. Is the backend running?</p>`;
+            }
+        }
+        init();
+    </script>
+</body>
+
+</html>

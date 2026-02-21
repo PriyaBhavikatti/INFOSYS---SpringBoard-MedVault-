@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Dashboard — MedVault</title>
+  <link rel="stylesheet" href="css/styles.css">
+  <style>
+    .admin-stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 1rem;
+      margin-bottom: 2rem;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="navbar-mount"></div>
+  <div class="page-container">
+    <div
+      style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.5rem;flex-wrap:wrap;gap:1rem;">
+      <div>
+        <h2 style="font-size:1.3rem;font-weight:700;color:var(--navy);">Admin Dashboard 🔑</h2>
+        <p class="text-muted" style="font-size:0.82rem;">System overview and management</p>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="admin-stats" id="admin-stats"></div>
+
+    <!-- Tabs -->
+    <div class="tab-nav">
+      <button class="tab-item active" id="atab-users" onclick="switchATab('users')">👥 Users</button>
+      <button class="tab-item" id="atab-doctors" onclick="switchATab('doctors')">👨‍⚕️ Doctors</button>
+      <button class="tab-item" id="atab-appointments" onclick="switchATab('appointments')">📅
+        Appointments</button>
+      <button class="tab-item" id="atab-hospitals" onclick="switchATab('hospitals')">🏥 Hospitals</button>
+    </div>
+
+    <div id="atab-users-content">
+      <div class="filter-bar">
+        <input type="text" class="form-input" id="user-search" placeholder="🔍 Search users…" oninput="renderUsers()"
+          style="max-width:300px;">
+      </div>
+      <div id="users-table"></div>
+    </div>
+    <div id="atab-doctors-content" class="hidden">
+      <div id="doctors-table"></div>
+    </div>
+    <div id="atab-appointments-content" class="hidden">
+      <div id="apts-table"></div>
+    </div>
+    <div id="atab-hospitals-content" class="hidden">
+      <div id="hospitals-table"></div>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    const session = requireAuth(['admin']);
+    if (!session) throw new Error('redirect');
+    document.getElementById('navbar-mount').innerHTML = renderNavbar('admin');
+
+    let allUsers = [], allDoctors = [], allApts = [], allHospitals = [];
+
+    function renderStats() {
+      const patients = allUsers.filter(u => u.role === 'patient');
+      const pending = allApts.filter(a => a.status === 'pending').length;
+      document.getElementById('admin-stats').innerHTML = `
+        <div class="stat-card"><div class="stat-number">${patients.length}</div><div class="stat-label">Registered Patients</div></div>
+        <div class="stat-card"><div class="stat-number">${allDoctors.length}</div><div class="stat-label">Doctors</div></div>
+        <div class="stat-card"><div class="stat-number">${allApts.length}</div><div class="stat-label">Total Appointments</div></div>
+        <div class="stat-card"><div class="stat-number">${pending}</div><div class="stat-label">Pending Approvals</div></div>
+        <div class="stat-card"><div class="stat-number">${allHospitals.length}</div><div class="stat-label">Hospitals</div></div>
+      `;
+    }
+
+    function switchATab(tab) {
+      ['users', 'doctors', 'appointments', 'hospitals'].forEach(t => {
+        document.getElementById(`atab-${t}-content`).classList.toggle('hidden', t !== tab);
+        document.getElementById(`atab-${t}`).classList.toggle('active', t === tab);
+      });
+      if (tab === 'users') renderUsers();
+      if (tab === 'doctors') renderDoctorsTable();
+      if (tab === 'appointments') renderApptsTable();
+      if (tab === 'hospitals') renderHospitalsTable();
+    }
+
+    function renderUsers() {
+      const q = (document.getElementById('user-search')?.value || '').toLowerCase();
+      const patients = allUsers.filter(u => u.role === 'patient').filter(u =>
+        !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)
+      );
+      const el = document.getElementById('users-table');
+      if (!patients.length) { el.innerHTML = '<div class="empty-state"><div class="empty-icon">👥</div><p>No users found.</p></div>'; return; }
+      el.innerHTML = `<table style="width:100%;border-collapse:collapse;">
+        <thead><tr style="background:rgba(44,122,142,0.08);">
+          <th style="text-align:left;padding:0.7rem;font-size:0.78rem;color:var(--text-muted);font-weight:600;">Name</th>
+          <th style="text-align:left;padding:0.7rem;font-size:0.78rem;color:var(--text-muted);font-weight:600;">Email</th>
+          <th style="text-align:left;padding:0.7rem;font-size:0.78rem;color:var(--text-muted);font-weight:600;">Phone</th>
+          <th style="text-align:left;padding:0.7rem;font-size:0.78rem;color:var(--text-muted);font-weight:600;">Blood Group</th>
+          <th style="text-align:left;padding:0.7rem;font-size:0.78rem;color:var(--text-muted);font-weight:600;">Joined</th>
+        </tr></thead>
+        <tbody>${patients.map(u => `
+          <tr style="border-bottom:1px solid rgba(44,122,142,0.08);">
+            <td style="padding:0.7rem;font-weight:600;font-size:0.85rem;">${u.name}</td>
+            <td style="padding:0.7rem;font-size:0.82rem;color:var(--text-secondary);">${u.email}</td>
+            <td style="padding:0.7rem;font-size:0.82rem;color:var(--text-secondary);">${u.phone || '—'}</td>
+            <td style="padding:0.7rem;"><span class="badge badge-accepted">${u.bloodGroup || '—'}</span></td>
+            <td style="padding:0.7rem;font-size:0.78rem;color:var(--text-muted);">${u.createdAt ? formatDate(u.createdAt) : '—'}</td>
+          </tr>`).join('')}
+        </tbody></table>`;
+    }
+
+    function renderDoctorsTable() {
+      const el = document.getElementById('doctors-table');
+      if (!allDoctors.length) { el.innerHTML = '<div class="empty-state"><div class="empty-icon">👨‍⚕️</div><p>No doctors found.</p></div>'; return; }
+      el.innerHTML = `<table style="width:100%;border-collapse:collapse;">
+        <thead><tr style="background:rgba(44,122,142,0.08);">
+          <th style="text-align:left;padding:0.7rem;font-size:0.78rem;color:var(--text-muted);font-weight:600;">Name</th>
+          <th style="text-align:left;padding:0.7rem;font-size:0.78rem;color:var(--text-muted);font-weight:600;">Specialty</th>
+          <th style="text-align:left;padding:0.7rem;font-size:0.78rem;color:var(--text-muted);font-weight:600;">Hospital</th>
+          <th style="text-align:left;padding:0.7rem;font-size:0.78rem;color:var(--text-muted);font-weight:600;">Experience</th>
+        </tr></thead>
+        <tbody>${allDoctors.map(d => `
+          <tr style="border-bottom:1px solid rgba(44,122,142,0.08);">
+            <td style="padding:0.7rem;font-weight:600;font-size:0.85rem;">${d.name}</td>
+            <td style="padding:0.7rem;font-size:0.82rem;"><span class="badge badge-accepted">${d.specialty}</span></td>
+            <td style="padding:0.7rem;font-size:0.82rem;color:var(--text-secondary);">${d.hospitalName}</td>
+            <td style="padding:0.7rem;font-size:0.82rem;color:var(--text-muted);">${d.experience || '—'}</td>
+          </tr>`).join('')}
+        </tbody></table>`;
+    }
+
+    function renderApptsTable() {
+      const el = document.getElementById('apts-table');
+      if (!allApts.length) { el.innerHTML = '<div class="empty-state"><div class="empty-icon">📅</div><p>No appointments.</p></div>'; return; }
+      el.innerHTML = `<table style="width:100%;border-collapse:collapse;">
+        <thead><tr style="background:rgba(44,122,142,0.08);">
+          <th style="text-align:left;padding:0.7rem;font-size:0.78rem;color:var(--text-muted);font-weight:600;">Patient</th>
+          <th style="text-align:left;padding:0.7rem;font-size:0.78rem;color:var(--text-muted);font-weight:600;">Doctor</th>
+          <th style="text-align:left;padding:0.7rem;font-size:0.78rem;color:var(--text-muted);font-weight:600;">Date / Time</th>
+          <th style="text-align:left;padding:0.7rem;font-size:0.78rem;color:var(--text-muted);font-weight:600;">Status</th>
+        </tr></thead>
+        <tbody>${allApts.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).map(a => `
+          <tr style="border-bottom:1px solid rgba(44,122,142,0.08);">
+            <td style="padding:0.7rem;font-size:0.85rem;font-weight:600;">${a.patientName}</td>
+            <td style="padding:0.7rem;font-size:0.82rem;color:var(--text-secondary);">${a.doctorName}</td>
+            <td style="padding:0.7rem;font-size:0.78rem;color:var(--text-muted);">${formatDate(a.date)} at ${a.time}</td>
+            <td style="padding:0.7rem;"><span class="badge badge-${a.status}">${a.status}</span></td>
+          </tr>`).join('')}
+        </tbody></table>`;
+    }
+
+    function renderHospitalsTable() {
+      const el = document.getElementById('hospitals-table');
+      if (!allHospitals.length) { el.innerHTML = '<div class="empty-state"><div class="empty-icon">🏥</div><p>No hospitals found.</p></div>'; return; }
+      el.innerHTML = `<div class="grid-3">${allHospitals.map(h => `
+        <div class="card">
+          <div style="font-size:2rem;margin-bottom:0.5rem;">🏥</div>
+          <div class="card-title">${h.name}</div>
+          <div class="card-subtitle">${h.type || ''}</div>
+          <div class="text-muted" style="font-size:0.75rem;margin-top:0.5rem;">⭐ ${h.rating || ''} Rating</div>
+        </div>`).join('')}</div>`;
+    }
+
+    async function init() {
+      try {
+        [allUsers, allDoctors, allApts, allHospitals] = await Promise.all([
+          apiGetAllUsers(),
+          apiGetDoctors(),
+          apiGetAllAppointments(),
+          apiGetHospitals()
+        ]);
+        renderStats();
+        renderUsers();
+      } catch (e) {
+        document.getElementById('admin-stats').innerHTML = `<p style="color:red">Could not load data. Is the backend running?</p>`;
+      }
+    }
+    init();
+  </script>
+</body>
+
+</html>

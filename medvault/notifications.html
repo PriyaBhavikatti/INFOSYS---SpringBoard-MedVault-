@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Notifications — MedVault</title>
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+
+<body>
+    <div id="navbar-mount"></div>
+    <div class="page-container">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:2rem;">
+            <h1 class="page-title" style="margin:0;">🔔 NOTIFICATIONS</h1>
+            <button class="btn btn-outline btn-sm" onclick="markAllRead()">Mark all read</button>
+        </div>
+
+        <!-- Filter tabs -->
+        <div class="tab-nav" style="margin-bottom:1.2rem;">
+            <button class="tab-item active" id="ftab-all" onclick="filterNotif('all')">All</button>
+            <button class="tab-item" id="ftab-appointment" onclick="filterNotif('appointment')">📅 Appointments</button>
+            <button class="tab-item" id="ftab-prescription" onclick="filterNotif('prescription')">💊
+                Prescriptions</button>
+            <button class="tab-item" id="ftab-checkup" onclick="filterNotif('checkup')">🏥 Checkups</button>
+        </div>
+
+        <div id="notif-list"></div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script>
+        const session = requireAuth(['patient', 'doctor', 'admin']);
+        if (!session) throw new Error('redirect');
+        document.getElementById('navbar-mount').innerHTML = renderNavbar(session.role);
+
+        let allNotifs = [];
+        let currentFilter = 'all';
+
+        const NOTIF_ICONS = {
+            appointment: '📅', prescription: '💊', checkup: '🏥',
+            record: '📋', info: 'ℹ️'
+        };
+
+        function filterNotif(type) {
+            currentFilter = type;
+            document.querySelectorAll('.tab-item').forEach(t => t.classList.remove('active'));
+            document.getElementById(`ftab-${type}`).classList.add('active');
+            renderNotifs();
+        }
+
+        function renderNotifs() {
+            const filtered = currentFilter === 'all' ? allNotifs : allNotifs.filter(n => n.type === currentFilter);
+            const el = document.getElementById('notif-list');
+
+            if (!filtered.length) {
+                el.innerHTML = `<div class="empty-state"><div class="empty-icon">🔔</div><p>No notifications here.</p></div>`;
+                return;
+            }
+
+            el.innerHTML = filtered.map(n => `
+        <div class="notif-item ${n.read ? '' : 'unread'}" id="ni-${n.id}">
+          <div class="notif-icon">${NOTIF_ICONS[n.type] || '🔔'}</div>
+          <div class="notif-text">
+            <div class="notif-title">${n.title}</div>
+            <div class="notif-desc">${n.description || ''}</div>
+            <div class="notif-time">🕐 ${n.createdAt ? timeAgo(n.createdAt) : ''}</div>
+          </div>
+          ${!n.read ? '<div class="notif-dot"></div>' : ''}
+          <div style="display:flex;flex-direction:column;gap:0.3rem;align-items:flex-end;">
+            ${!n.read ? `<button class="icon-btn" onclick="markRead(${n.id})" title="Mark as read" style="font-size:0.78rem;">✓ Read</button>` : ''}
+            <button class="icon-btn danger" onclick="deleteNotif(${n.id})" title="Delete">🗑</button>
+          </div>
+        </div>`).join('');
+        }
+
+        async function markRead(id) {
+            await apiMarkRead(id);
+            const n = allNotifs.find(x => x.id === id);
+            if (n) n.read = true;
+            renderNotifs();
+            document.getElementById('navbar-mount').innerHTML = renderNavbar(session.role);
+        }
+
+        async function markAllRead() {
+            await apiMarkAllRead();
+            allNotifs.forEach(n => n.read = true);
+            renderNotifs();
+            document.getElementById('navbar-mount').innerHTML = renderNavbar(session.role);
+            showToast('All notifications marked as read');
+        }
+
+        async function deleteNotif(id) {
+            await apiDeleteNotification(id);
+            allNotifs = allNotifs.filter(n => n.id !== id);
+            renderNotifs();
+        }
+
+        async function init() {
+            try {
+                allNotifs = await apiGetNotifications();
+                renderNotifs();
+            } catch (e) {
+                document.getElementById('notif-list').innerHTML = `<p style="color:red">Could not load notifications. Is the backend running?</p>`;
+            }
+        }
+        init();
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MedVault — Secure Health Records</title>
+  <meta name="description"
+    content="MedVault: Your personal electronic health record system. Securely store and manage your medical records.">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+
+<body>
+  <div class="auth-wrapper">
+    <div class="auth-card">
+      <div class="auth-logo">MEDVAULT</div>
+      <div class="auth-tagline">Your Secure Personal Health Record System</div>
+
+      <!-- Role Tabs -->
+      <div class="role-tabs">
+        <button class="role-tab active" id="tab-patient" onclick="switchRole('patient')">🙍 Patient</button>
+        <button class="role-tab" id="tab-doctor" onclick="switchRole('doctor')">👨‍⚕️ Doctor</button>
+        <button class="role-tab" id="tab-admin" onclick="switchRole('admin')">🔑 Admin</button>
+      </div>
+
+      <form id="login-form" onsubmit="handleLogin(event)">
+        <div class="form-group">
+          <label class="form-label" for="email">Email Address</label>
+          <input type="email" id="email" class="form-input" placeholder="you@example.com" required autocomplete="email">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="password">Password</label>
+          <input type="password" id="password" class="form-input" placeholder="••••••••" required>
+        </div>
+        <div id="error-msg" class="text-muted"
+          style="color:#c0392b;font-size:0.82rem;margin-bottom:0.8rem;display:none;"></div>
+        <button type="submit" class="btn btn-primary btn-full btn-lg" id="login-btn">Sign In</button>
+      </form>
+
+      <div class="auth-divider">or</div>
+
+      <div id="register-link-wrap" style="text-align:center;">
+        <span class="text-muted">New patient? </span>
+        <a href="register.html"
+          style="color:var(--teal-dark);font-weight:600;font-size:0.88rem;text-decoration:none;">Create an account →</a>
+      </div>
+
+      <!-- Demo credentials hint -->
+      <div id="demo-hint"
+        style="margin-top:1.5rem;padding:0.9rem 1rem;background:rgba(44,122,142,0.08);border-radius:8px;font-size:0.78rem;color:var(--text-secondary);line-height:1.6;">
+        <strong>Demo Credentials:</strong><br>
+        Patient: <code>patient@medvault.com</code> / <code>Patient@123</code><br>
+        Doctor: <code>sneha.doc@medvault.com</code> / <code>Doctor@123</code><br>
+        Admin: <code>admin@medvault.com</code> / <code>Admin@123</code>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    // If already logged in, redirect
+    const session = getSession();
+    if (session && getToken()) redirectByRole(session.role);
+
+    let currentRole = 'patient';
+
+    function switchRole(role) {
+      currentRole = role;
+      document.querySelectorAll('.role-tab').forEach(t => t.classList.remove('active'));
+      document.getElementById('tab-' + role).classList.add('active');
+      const regWrap = document.getElementById('register-link-wrap');
+      regWrap.style.display = role === 'patient' ? 'block' : 'none';
+      const demoHint = document.getElementById('demo-hint');
+      if (role === 'patient') demoHint.innerHTML = `<strong>Demo Credentials:</strong><br>Patient: <code>patient@medvault.com</code> / <code>Patient@123</code>`;
+      if (role === 'doctor') demoHint.innerHTML = `<strong>Demo Doctor Credentials:</strong><br><code>sneha.doc@medvault.com</code> / <code>Doctor@123</code><br><code>arvind.doc@medvault.com</code> / <code>Doctor@123</code><br><code>priya.doc@medvault.com</code> / <code>Doctor@123</code>`;
+      if (role === 'admin') demoHint.innerHTML = `<strong>Demo Admin Credentials:</strong><br><code>admin@medvault.com</code> / <code>Admin@123</code>`;
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
+      const errEl = document.getElementById('error-msg');
+      const btn = document.getElementById('login-btn');
+
+      errEl.style.display = 'none';
+      btn.textContent = 'Signing in…'; btn.disabled = true;
+
+      try {
+        const user = await apiLogin(email, password);
+        // Role tab validation
+        if (currentRole !== 'admin' && user.role !== currentRole) {
+          errEl.textContent = `This account is not a ${currentRole} account. Please use the correct tab.`;
+          errEl.style.display = 'block';
+          btn.textContent = 'Sign In'; btn.disabled = false;
+          return;
+        }
+        redirectByRole(user.role);
+      } catch (err) {
+        errEl.textContent = err.message || 'Login failed. Please try again.';
+        errEl.style.display = 'block';
+        btn.textContent = 'Sign In'; btn.disabled = false;
+      }
+    }
+  </script>
+</body>
+
+</html>

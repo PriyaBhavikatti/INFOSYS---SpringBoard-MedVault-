@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Doctor Profile — MedVault</title>
+    <link rel="stylesheet" href="css/styles.css">
+    <style>
+        .profile-hero {
+            background: linear-gradient(135deg, #c97b9a 0%, #8c3f6a 100%);
+            border-radius: var(--border-radius);
+            padding: 2rem;
+            color: #fff;
+            margin-bottom: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 1.5rem;
+        }
+
+        .doc-hero-avatar {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.25);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+            border: 3px solid rgba(255, 255, 255, 0.4);
+            flex-shrink: 0;
+        }
+
+        .doc-hero-name {
+            font-size: 1.3rem;
+            font-weight: 800;
+            margin-bottom: 0.2rem;
+        }
+
+        .doc-hero-spec {
+            font-size: 0.85rem;
+            opacity: 0.9;
+            margin-bottom: 0.4rem;
+        }
+
+        .services-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 0.5rem;
+        }
+
+        .service-item {
+            background: rgba(44, 122, 142, 0.08);
+            border-radius: 6px;
+            padding: 0.5rem 0.75rem;
+            font-size: 0.82rem;
+            color: var(--text-secondary);
+        }
+    </style>
+</head>
+
+<body>
+    <div id="navbar-mount"></div>
+    <div class="page-container">
+        <h1 class="page-title">DOCTOR PROFILE</h1>
+
+        <!-- Profile Hero -->
+        <div class="profile-hero" id="profile-hero">
+            <div class="doc-hero-avatar" id="hero-initial">👨‍⚕️</div>
+            <div>
+                <div class="doc-hero-name" id="hero-name">—</div>
+                <div class="doc-hero-spec" id="hero-spec">—</div>
+                <div style="font-size:0.78rem;opacity:0.8;" id="hero-avail">—</div>
+            </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;">
+            <!-- About -->
+            <div class="card">
+                <div class="form-label mb-1">About</div>
+                <p id="doc-bio" style="font-size:0.85rem;color:var(--text-secondary);line-height:1.7;"></p>
+            </div>
+
+            <!-- Contact -->
+            <div class="card">
+                <div class="form-label mb-1">Contact & Details</div>
+                <div id="doc-contact"></div>
+            </div>
+        </div>
+
+        <div class="card mt-2">
+            <div class="form-label mb-1">Services Offered</div>
+            <div class="services-grid" id="services-grid"></div>
+        </div>
+
+        <!-- Edit Form -->
+        <div class="card mt-2">
+            <div class="form-label mb-2">Edit Profile</div>
+            <form onsubmit="saveDocProfile(event)">
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;">
+                    <div class="form-group">
+                        <label class="form-label">Phone</label>
+                        <input type="tel" class="form-input" id="doc-phone">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Experience</label>
+                        <input type="text" class="form-input" id="doc-exp">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Bio / About</label>
+                    <textarea class="form-textarea" id="doc-bio-edit" rows="4"></textarea>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Availability</label>
+                    <input type="text" class="form-input" id="doc-avail-edit"
+                        placeholder="e.g. Monday to Saturday (9:00 AM - 5:00 PM)">
+                </div>
+                <button type="submit" class="btn btn-primary">💾 Save Profile</button>
+            </form>
+        </div>
+    </div>
+
+    <script src="js/data.js"></script>
+    <script src="js/auth.js"></script>
+    <script>
+        initStorage();
+        const session = requireAuth(['doctor']);
+        if (!session) throw new Error('redirect');
+        document.getElementById('navbar-mount').innerHTML = renderNavbar('doctor');
+
+        const doctor = getDoctors().find(d => d.id === session.doctorId);
+        if (!doctor) { showToast('Doctor profile not found', 'error'); }
+
+        function loadProfile(d) {
+            document.getElementById('hero-initial').textContent = d.initial;
+            document.getElementById('hero-name').textContent = d.name;
+            document.getElementById('hero-spec').textContent = `${d.specialty} • ${d.hospitalName}`;
+            document.getElementById('hero-avail').textContent = `🕐 ${d.availability}`;
+            document.getElementById('doc-bio').textContent = d.bio;
+            document.getElementById('doc-contact').innerHTML = `
+        <div class="info-row" style="display:flex;justify-content:space-between;padding:0.4rem 0;border-bottom:1px solid rgba(44,122,142,0.1);font-size:0.82rem;">
+          <span style="color:var(--text-muted);">📧 Email</span><span style="font-weight:600;">${d.email}</span>
+        </div>
+        <div class="info-row" style="display:flex;justify-content:space-between;padding:0.4rem 0;border-bottom:1px solid rgba(44,122,142,0.1);font-size:0.82rem;">
+          <span style="color:var(--text-muted);">📞 Phone</span><span style="font-weight:600;">${d.phone}</span>
+        </div>
+        <div class="info-row" style="display:flex;justify-content:space-between;padding:0.4rem 0;font-size:0.82rem;">
+          <span style="color:var(--text-muted);">⏱ Experience</span><span style="font-weight:600;">${d.experience}</span>
+        </div>`;
+            document.getElementById('services-grid').innerHTML = d.services.map(s => `<div class="service-item">✅ ${s}</div>`).join('');
+
+            // Fill edit form
+            document.getElementById('doc-phone').value = d.phone;
+            document.getElementById('doc-exp').value = d.experience;
+            document.getElementById('doc-bio-edit').value = d.bio;
+            document.getElementById('doc-avail-edit').value = d.availability;
+        }
+
+        function saveDocProfile(e) {
+            e.preventDefault();
+            const doctors = getDoctors();
+            const idx = doctors.findIndex(d => d.id === session.doctorId);
+            if (idx > -1) {
+                doctors[idx].phone = document.getElementById('doc-phone').value;
+                doctors[idx].experience = document.getElementById('doc-exp').value;
+                doctors[idx].bio = document.getElementById('doc-bio-edit').value;
+                doctors[idx].availability = document.getElementById('doc-avail-edit').value;
+                localStorage.setItem('mv_doctors', JSON.stringify(doctors));
+                loadProfile(doctors[idx]);
+            }
+            showToast('Profile updated! ✅');
+        }
+
+        if (doctor) loadProfile(doctor);
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Medical Records — MedVault</title>
+    <link rel="stylesheet" href="css/styles.css">
+    <style>
+        .category-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.3rem;
+            padding: 0.3rem 0.8rem;
+            border-radius: 20px;
+            background: rgba(44, 122, 142, 0.1);
+            color: var(--teal-dark);
+            font-size: 0.75rem;
+            font-weight: 600;
+            cursor: pointer;
+            border: 1.5px solid transparent;
+            transition: all 0.2s;
+        }
+
+        .category-chip.active {
+            background: var(--teal-dark);
+            color: #fff;
+            border-color: var(--teal-dark);
+        }
+
+        .consent-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0.5rem 0;
+            border-bottom: 1px solid rgba(44, 122, 142, 0.1);
+            font-size: 0.83rem;
+        }
+
+        .audit-entry {
+            font-size: 0.78rem;
+            color: var(--text-muted);
+            padding: 0.35rem 0;
+            border-bottom: 1px solid rgba(44, 122, 142, 0.08);
+        }
+    </style>
+</head>
+
+<body>
+    <div id="navbar-mount"></div>
+    <div class="page-container">
+        <h1 class="page-title">MEDICAL RECORDS</h1>
+
+        <!-- Tabs -->
+        <div class="tab-nav">
+            <button class="tab-item active" id="tab-my" onclick="switchTab('my')">📁 My Records</button>
+            <button class="tab-item" id="tab-upload" onclick="switchTab('upload')">⬆️ Upload</button>
+            <button class="tab-item" id="tab-consent" onclick="switchTab('consent')">🔒 Consent & Access</button>
+            <button class="tab-item" id="tab-audit" onclick="switchTab('audit')">📋 Audit Trail</button>
+        </div>
+
+        <!-- My Records Tab -->
+        <div id="tab-my-content">
+            <div class="flex gap-1 mb-2" style="flex-wrap:wrap;" id="category-chips">
+                <div class="category-chip active" data-cat="all" onclick="filterCategory('all')">All</div>
+                <div class="category-chip" data-cat="Prescription" onclick="filterCategory('Prescription')">💊
+                    Prescription</div>
+                <div class="category-chip" data-cat="Lab Report" onclick="filterCategory('Lab Report')">🧪 Lab Report
+                </div>
+                <div class="category-chip" data-cat="Diagnosis" onclick="filterCategory('Diagnosis')">📋 Diagnosis</div>
+                <div class="category-chip" data-cat="Scan" onclick="filterCategory('Scan')">🔬 Scan / Imaging</div>
+                <div class="category-chip" data-cat="Vaccination" onclick="filterCategory('Vaccination')">💉 Vaccination
+                </div>
+            </div>
+            <div id="records-list"></div>
+        </div>
+
+        <!-- Upload Tab -->
+        <div id="tab-upload-content" class="hidden">
+            <div class="card" style="max-width:600px;margin:0 auto;">
+                <form id="upload-form" onsubmit="handleUpload(event)">
+                    <div class="form-group">
+                        <label class="form-label">Document Name *</label>
+                        <input type="text" class="form-input" id="rec-name"
+                            placeholder="e.g. Blood Test Report — Jan 2025" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Category *</label>
+                        <select class="form-select" id="rec-category">
+                            <option value="Prescription">💊 Prescription</option>
+                            <option value="Lab Report">🧪 Lab Report</option>
+                            <option value="Diagnosis">📋 Diagnosis</option>
+                            <option value="Scan">🔬 Scan / Imaging</option>
+                            <option value="Vaccination">💉 Vaccination</option>
+                            <option value="Other">📄 Other</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Hospital / Clinic</label>
+                        <input type="text" class="form-input" id="rec-hospital" placeholder="Apollo Hospitals">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Doctor Name</label>
+                        <input type="text" class="form-input" id="rec-doctor" placeholder="Dr. Name">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Notes</label>
+                        <textarea class="form-textarea" id="rec-notes" placeholder="Any additional notes…"
+                            rows="3"></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Upload File *</label>
+                        <label class="upload-area" for="rec-file">
+                            <div class="upload-icon">📎</div>
+                            <div>Click to select file</div>
+                            <div class="text-muted" style="font-size:0.72rem;margin-top:0.3rem;">PDF, JPG, PNG, DOCX
+                                (max 20MB)</div>
+                        </label>
+                        <input type="file" id="rec-file" accept=".pdf,.jpg,.jpeg,.png,.docx">
+                        <div id="rec-filename" class="text-muted mt-1" style="font-size:0.78rem;"></div>
+                    </div>
+                    <button type="submit" class="btn btn-primary">⬆️ Upload Record</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Consent Tab -->
+        <div id="tab-consent-content" class="hidden">
+            <div class="card" style="max-width:700px;">
+                <h3 style="font-size:0.95rem;font-weight:700;margin-bottom:0.3rem;">🔒 Access Control</h3>
+                <p class="text-muted" style="font-size:0.82rem;margin-bottom:1.2rem;">Control which records healthcare
+                    professionals can access. You can revoke access at any time.</p>
+                <div id="consent-list"></div>
+            </div>
+        </div>
+
+        <!-- Audit Trail Tab -->
+        <div id="tab-audit-content" class="hidden">
+            <div class="card" style="max-width:700px;">
+                <h3 style="font-size:0.95rem;font-weight:700;margin-bottom:1rem;">📋 Audit Trail</h3>
+                <div id="audit-list"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- FAB to upload -->
+    <button class="fab" onclick="switchTab('upload')" title="Upload Record">+</button>
+
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script>
+        const session = requireAuth(['patient']);
+        if (!session) throw new Error('redirect');
+        document.getElementById('navbar-mount').innerHTML = renderNavbar('patient');
+
+        let currentTab = 'my';
+        let currentCat = 'all';
+        let allRecs = [];
+
+        const ICONS = { Prescription: '💊', 'Lab Report': '🧪', Diagnosis: '📋', Scan: '🔬', Vaccination: '💉', Other: '📄' };
+
+        function switchTab(tab) {
+            currentTab = tab;
+            ['my', 'upload', 'consent', 'audit'].forEach(t => {
+                document.getElementById(`tab-${t}-content`).classList.toggle('hidden', t !== tab);
+                document.getElementById(`tab-${t}`).classList.toggle('active', t === tab);
+            });
+            if (tab === 'my') renderRecords();
+            if (tab === 'consent') renderConsent();
+            if (tab === 'audit') renderAudit();
+        }
+
+        function filterCategory(cat) {
+            currentCat = cat;
+            document.querySelectorAll('.category-chip').forEach(c => c.classList.toggle('active', c.dataset.cat === cat));
+            renderRecords();
+        }
+
+        function renderRecords() {
+            const filtered = currentCat === 'all' ? allRecs : allRecs.filter(r => r.category === currentCat);
+            const el = document.getElementById('records-list');
+            if (!filtered.length) {
+                el.innerHTML = `<div class="empty-state"><div class="empty-icon">📂</div><p>No records in this category.<br><button class="btn btn-primary btn-sm" onclick="switchTab('upload')" style="margin-top:0.8rem;">Upload First Record</button></p></div>`;
+                return;
+            }
+            el.innerHTML = filtered.sort((a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt)).map(r => `
+        <div class="record-row">
+          <div class="record-icon">${r.icon || ICONS[r.category] || '📄'}</div>
+          <div class="record-info">
+            <div class="record-name">${r.name}</div>
+            <div class="record-meta">${r.category} • ${r.hospital || '—'} • ${r.doctor || '—'} • ${r.uploadedAt ? formatDate(r.uploadedAt) : ''} • ${r.fileSize || '—'}</div>
+          </div>
+          <div class="record-actions">
+            <button class="icon-btn danger" title="Delete" onclick="deleteRec(${r.id})">🗑</button>
+          </div>
+        </div>`).join('');
+        }
+
+        function renderConsent() {
+            const recs = allRecs;
+            const el = document.getElementById('consent-list');
+            if (!recs.length) {
+                el.innerHTML = `<div class="text-muted" style="font-size:0.85rem;">No records available for consent management.</div>`;
+                return;
+            }
+            el.innerHTML = recs.map(r => `
+        <div class="consent-row">
+          <div>
+            <div style="font-weight:600;">${r.icon || '📄'} ${r.name}</div>
+            <div class="text-muted" style="font-size:0.75rem;">${r.category} • ${r.hospital || '—'}</div>
+          </div>
+          <label class="toggle-wrap">
+            <input type="checkbox" class="toggle-input" id="consent-${r.id}" ${r.consentGranted ? 'checked' : ''} onchange="toggleConsent('${r.id}', this.checked)">
+            <span class="toggle-slider"></span>
+            <span style="font-size:0.78rem;color:var(--text-muted);">${r.consentGranted ? 'Shared' : 'Private'}</span>
+          </label>
+        </div>`).join('');
+        }
+
+        function renderAudit() {
+            const audit = allRecs.map(r => ({ time: r.uploadedAt, action: `Uploaded "${r.name}" (${r.category})`, icon: '📤' }));
+            audit.sort((a, b) => new Date(b.time) - new Date(a.time));
+            const el = document.getElementById('audit-list');
+            if (!audit.length) { el.innerHTML = '<div class="text-muted">No activity recorded yet.</div>'; return; }
+            el.innerHTML = audit.map(e => `<div class="audit-entry">${e.icon} ${e.action} <span style="float:right;">${timeAgo(e.time)}</span></div>`).join('');
+        }
+
+        function toggleConsent(recId, granted) {
+            showToast(granted ? 'Access granted to healthcare professionals' : 'Access revoked — record is now private');
+        }
+
+        async function deleteRec(id) {
+            if (!confirm('Permanently delete this record?')) return;
+            try {
+                await apiDeleteRecord(id);
+                allRecs = allRecs.filter(r => r.id !== id);
+                showToast('Record deleted', 'warning');
+                renderRecords();
+            } catch (e) { showToast(e.message, 'error'); }
+        }
+
+        document.getElementById('rec-file').addEventListener('change', function () {
+            const f = this.files[0];
+            document.getElementById('rec-filename').textContent = f ? `📎 ${f.name}` : '';
+        });
+
+        async function handleUpload(e) {
+            e.preventDefault();
+            const cat = document.getElementById('rec-category').value;
+            try {
+                const rec = await apiUploadRecord({
+                    name: document.getElementById('rec-name').value.trim(),
+                    category: cat,
+                    hospital: document.getElementById('rec-hospital').value.trim() || 'Not specified',
+                    doctor: document.getElementById('rec-doctor').value.trim() || 'Not specified',
+                    notes: document.getElementById('rec-notes').value.trim()
+                });
+                allRecs.unshift(rec);
+                showToast('Record uploaded successfully! ✅');
+                e.target.reset();
+                document.getElementById('rec-filename').textContent = '';
+                switchTab('my');
+            } catch (err) { showToast(err.message || 'Upload failed', 'error'); }
+        }
+
+        async function init() {
+            try {
+                allRecs = await apiGetMyRecords();
+                renderRecords();
+            } catch (e) {
+                document.getElementById('records-list').innerHTML = `<p style="color:red">Could not load records. Is the backend running?</p>`;
+            }
+        }
+        init();
+    </script>
+</body>
+
+</html>

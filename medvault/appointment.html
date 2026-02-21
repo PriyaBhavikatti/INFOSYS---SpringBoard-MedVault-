@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Book Appointment — MedVault</title>
+    <link rel="stylesheet" href="css/styles.css">
+    <style>
+        .appt-layout {
+            display: grid;
+            grid-template-columns: 1fr 320px;
+            gap: 2rem;
+            align-items: start;
+        }
+
+        .doctor-side {
+            background: linear-gradient(135deg, #c97b9a, #8c3f6a);
+            border-radius: var(--border-radius);
+            padding: 1.5rem;
+            color: #fff;
+        }
+
+        .doctor-side h3 {
+            font-size: 1rem;
+            font-weight: 700;
+            margin-bottom: 0.2rem;
+        }
+
+        .doctor-side .spec {
+            font-size: 0.78rem;
+            opacity: 0.85;
+            margin-bottom: 1rem;
+        }
+
+        .doctor-side p {
+            font-size: 0.78rem;
+            line-height: 1.7;
+            opacity: 0.9;
+            margin-bottom: 1rem;
+        }
+
+        .doctor-side ul {
+            padding: 0;
+            list-style: none;
+        }
+
+        .doctor-side ul li {
+            font-size: 0.76rem;
+            opacity: 0.88;
+            margin-bottom: 0.3rem;
+        }
+
+        .doctor-side .avail {
+            font-size: 0.75rem;
+            opacity: 0.8;
+            margin-top: 1rem;
+            padding-top: 0.8rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.25);
+        }
+
+        @media(max-width:700px) {
+            .appt-layout {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div id="navbar-mount"></div>
+    <div class="page-container">
+        <h1 class="page-title">BOOK AN APPOINTMENT</h1>
+
+        <div class="appt-layout">
+            <!-- Left: Form -->
+            <div>
+                <!-- Doctor Selector -->
+                <div class="card mb-2" id="doctor-selector-card">
+                    <div class="form-label mb-1">Select Doctor</div>
+                    <select class="form-select" id="doctor-select" onchange="onDoctorChange()">
+                        <option value="">— Choose a doctor —</option>
+                    </select>
+                </div>
+
+                <div class="card">
+                    <form id="appt-form" onsubmit="handleBooking(event)">
+                        <div class="form-group">
+                            <label class="form-label" for="reason">Description</label>
+                            <textarea class="form-textarea" id="reason"
+                                placeholder="Type the reason for your appointment…" required rows="5"></textarea>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="appt-date">Date</label>
+                            <input type="date" id="appt-date" class="form-input" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="appt-time">Time</label>
+                            <select class="form-select" id="appt-time">
+                                <option>9:00 AM</option>
+                                <option>10:00 AM</option>
+                                <option>11:00 AM</option>
+                                <option>12:00 PM</option>
+                                <option>2:00 PM</option>
+                                <option>3:00 PM</option>
+                                <option>4:00 PM</option>
+                                <option>5:00 PM</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Reports (Optional)</label>
+                            <label class="upload-area" for="report-file">
+                                <div class="upload-icon">⬆️</div>
+                                <div>Click here to upload or drop reports here</div>
+                                <div class="text-muted" style="font-size:0.72rem;margin-top:0.3rem;">PDF, JPG, PNG (max
+                                    10MB)</div>
+                            </label>
+                            <input type="file" id="report-file" accept=".pdf,.jpg,.jpeg,.png"
+                                onchange="onFileSelect(this)">
+                            <div id="file-name" class="text-muted mt-1" style="font-size:0.78rem;"></div>
+                        </div>
+                        <button type="submit" class="btn btn-primary" style="min-width:140px;"
+                            id="submit-btn">SUBMIT</button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Right: Doctor Profile -->
+            <div id="doctor-side-panel">
+                <div class="card" id="no-doctor-msg">
+                    <div class="empty-state">
+                        <div class="empty-icon">👨‍⚕️</div>
+                        <p>Select a doctor to see their profile</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script>
+        const session = requireAuth(['patient']);
+        if (!session) throw new Error('redirect');
+        document.getElementById('navbar-mount').innerHTML = renderNavbar('patient');
+
+        let doctors = [];
+        const select = document.getElementById('doctor-select');
+
+
+        function onDoctorChange() {
+            const docId = select.value;
+            const panel = document.getElementById('doctor-side-panel');
+            if (!docId) {
+                panel.innerHTML = `<div class="card"><div class="empty-state"><div class="empty-icon">👨‍⚕️</div><p>Select a doctor to see their profile</p></div></div>`;
+                return;
+            }
+            const d = doctors.find(x => x.id == docId);
+            panel.innerHTML = `
+        <div class="doctor-side">
+          <div style="display:flex;align-items:center;gap:1rem;margin-bottom:1rem;">
+            <div class="doctor-avatar" style="width:52px;height:52px;font-size:1.2rem;border:2px solid rgba(255,255,255,0.4);">${d.initial}</div>
+            <div>
+              <h3>${d.name}</h3>
+              <div class="spec">${d.specialty} • ${d.hospitalName}</div>
+            </div>
+          </div>
+          <p>${d.bio}</p>
+          <div style="font-size:0.78rem;opacity:0.9;margin-bottom:0.5rem;font-weight:600;">Expertise & Services Offered:</div>
+          <ul>${d.services.map(s => `<li>• ${s}</li>`).join('')}</ul>
+          <div class="avail">🕐 <strong>Availability</strong><br>${d.availability}</div>
+        </div>`;
+        }
+
+        function onFileSelect(input) {
+            const f = input.files[0];
+            document.getElementById('file-name').textContent = f ? `📎 ${f.name} (${(f.size / 1024 / 1024).toFixed(2)} MB)` : '';
+        }
+
+        async function handleBooking(e) {
+            e.preventDefault();
+            const docId = select.value;
+            if (!docId) { showToast('Please select a doctor', 'error'); return; }
+            const btn = document.getElementById('submit-btn');
+            btn.textContent = 'Booking…'; btn.disabled = true;
+            try {
+                await apiBookAppointment({
+                    doctorId: docId,
+                    date: document.getElementById('appt-date').value,
+                    time: document.getElementById('appt-time').value,
+                    reason: document.getElementById('reason').value.trim()
+                });
+                showToast('Appointment booked successfully! ✅');
+                setTimeout(() => window.location.href = 'history.html', 600);
+            } catch (err) {
+                showToast(err.message || 'Booking failed. Please try again.', 'error');
+                btn.textContent = 'SUBMIT'; btn.disabled = false;
+            }
+        }
+
+        async function init() {
+            try {
+                doctors = await apiGetDoctors();
+                doctors.forEach(d => {
+                    const opt = document.createElement('option');
+                    opt.value = d.id;
+                    opt.textContent = `${d.name} — ${d.specialty} (${d.hospitalName || ''})`;
+                    select.appendChild(opt);
+                });
+                const preSelected = sessionStorage.getItem('mv_selected_doctor');
+                if (preSelected) { select.value = preSelected; sessionStorage.removeItem('mv_selected_doctor'); onDoctorChange(); }
+                document.getElementById('appt-date').min = new Date().toISOString().split('T')[0];
+            } catch (e) {
+                showToast('Could not load doctors. Is the backend running?', 'error');
+            }
+        }
+        init();
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard — MedVault</title>
+    <link rel="stylesheet" href="css/styles.css">
+    <style>
+        .hero-banner {
+            background: rgba(255, 255, 255, 0.35);
+            backdrop-filter: blur(10px);
+            border-radius: var(--border-radius);
+            padding: 1.5rem 2rem;
+            margin-bottom: 2rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            box-shadow: var(--card-shadow);
+            border: 1px solid var(--glass-border);
+        }
+
+        .welcome-text h2 {
+            font-size: 1.3rem;
+            font-weight: 700;
+            color: var(--navy);
+        }
+
+        .welcome-text p {
+            color: var(--text-secondary);
+            font-size: 0.85rem;
+            margin-top: 0.2rem;
+        }
+
+        .quick-actions {
+            display: flex;
+            gap: 0.7rem;
+        }
+
+        .hospital-card {
+            cursor: pointer;
+        }
+
+        .hospital-card .hospital-icon {
+            font-size: 2rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .hospital-type {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+        }
+
+        .doctor-grid .doctor-card {
+            cursor: pointer;
+        }
+
+        .section-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 1rem;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="navbar-mount"></div>
+
+    <div class="page-container">
+        <!-- Hero / Welcome -->
+        <div class="hero-banner">
+            <div class="welcome-text">
+                <h2 id="welcome-name">Welcome back! 👋</h2>
+                <p>Your health, your records — all in one place.</p>
+            </div>
+            <div class="quick-actions">
+                <button class="btn btn-primary" onclick="window.location.href='appointment.html'">📅 Book
+                    Appointment</button>
+                <button class="btn btn-outline" onclick="window.location.href='records.html'">📁 My Records</button>
+            </div>
+        </div>
+
+        <!-- Search Bar -->
+        <div class="toolbar">
+            <div class="flex gap-2 items-center">
+                <span class="section-label">HOSPITALS</span>
+            </div>
+            <div class="flex gap-1 items-center">
+                <span style="font-size:1rem;color:var(--text-muted);">☰</span>
+                <div class="search-bar">
+                    <span class="search-icon">🔍</span>
+                    <input type="text" id="search-input" placeholder="Search hospitals or doctors…"
+                        oninput="handleSearch(this.value)">
+                </div>
+            </div>
+        </div>
+
+        <!-- Hospitals Grid -->
+        <div id="hospitals-container" class="grid-3 mb-3"></div>
+
+        <!-- Doctors Section -->
+        <div class="section-header mt-3">
+            <span class="section-label">DOCTORS</span>
+            <div class="search-bar" style="display:none;" id="doc-search-wrap">
+                <span class="search-icon">🔍</span>
+                <input type="text" id="doc-search" placeholder="Search doctors…" oninput="filterDoctors(this.value)">
+            </div>
+        </div>
+        <div id="doctors-container" class="grid-3"></div>
+    </div>
+
+    <!-- Doctor Info Modal -->
+    <div class="modal-overlay" id="doctor-modal">
+        <div class="modal" style="max-width:560px;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:1rem;">
+                <h3 class="modal-title" id="modal-doc-name" style="margin-bottom:0;"></h3>
+                <button onclick="closeModal()"
+                    style="background:none;border:none;font-size:1.3rem;cursor:pointer;color:var(--text-muted);">✕</button>
+            </div>
+            <div id="modal-doc-content"></div>
+            <div class="modal-actions">
+                <button class="btn btn-outline btn-sm" onclick="closeModal()">Close</button>
+                <button class="btn btn-primary" id="book-btn">📅 Book Appointment</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script>
+        const session = requireAuth(['patient']);
+        if (!session) throw new Error('redirect');
+
+        document.getElementById('navbar-mount').innerHTML = renderNavbar('patient');
+        document.getElementById('welcome-name').textContent = `Welcome back, ${session.name.split(' ')[0]}! 👋`;
+
+        let hospitals = [];
+        let doctors = [];
+        let selectedDoctorId = null;
+
+        function renderHospitals(list) {
+            const c = document.getElementById('hospitals-container');
+            c.innerHTML = list.map(h => `
+        <div class="card hospital-card" onclick="filterByHospital('${h.id}')">
+          <div class="hospital-icon">🏥</div>
+          <div class="card-title">${h.name}</div>
+          <div class="hospital-type">${h.type}</div>
+          <div style="margin-top:0.5rem;display:flex;gap:0.3rem;flex-wrap:wrap;">
+            ${(h.specialists || []).map(s => `<span class="badge badge-accepted" style="font-size:0.65rem;">${s}</span>`).join('')}
+          </div>
+        </div>`).join('');
+        }
+
+        function renderDoctors(list) {
+            const c = document.getElementById('doctors-container');
+            if (!list.length) {
+                c.innerHTML = `<div class="empty-state"><div class="empty-icon">🔍</div><p>No doctors found.</p></div>`;
+                return;
+            }
+            c.innerHTML = list.map(d => `
+        <div class="doctor-card" onclick="openDoctorModal('${d.id}')">
+          <div class="doctor-avatar">${d.initial}</div>
+          <div>
+            <div class="card-title">${d.name}</div>
+            <div class="card-subtitle">${d.specialty}</div>
+            <div class="text-muted" style="font-size:0.72rem;margin-top:0.2rem;">${d.hospitalName}</div>
+          </div>
+        </div>`).join('');
+        }
+
+        function filterByHospital(hospitalId) {
+            const filtered = doctors.filter(d => d.hospitalId === hospitalId);
+            renderDoctors(filtered);
+            document.getElementById('doctors-container').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function filterDoctors(q) {
+            const filtered = doctors.filter(d =>
+                d.name.toLowerCase().includes(q.toLowerCase()) ||
+                d.specialty.toLowerCase().includes(q.toLowerCase()) ||
+                (d.hospitalName || '').toLowerCase().includes(q.toLowerCase())
+            );
+            renderDoctors(filtered);
+        }
+
+        function handleSearch(q) {
+            if (!q) { renderHospitals(hospitals); renderDoctors(doctors); return; }
+            const q_ = q.toLowerCase();
+            renderHospitals(hospitals.filter(h => h.name.toLowerCase().includes(q_) || h.type.toLowerCase().includes(q_)));
+            renderDoctors(doctors.filter(d => d.name.toLowerCase().includes(q_) || d.specialty.toLowerCase().includes(q_) || (d.hospitalName || '').toLowerCase().includes(q_)));
+        }
+
+        function openDoctorModal(docId) {
+            selectedDoctorId = docId;
+            const d = doctors.find(x => x.id === docId || x.id === Number(docId));
+            if (!d) return;
+            document.getElementById('modal-doc-name').textContent = d.name;
+            document.getElementById('modal-doc-content').innerHTML = `
+        <div style="display:flex;gap:1rem;margin-bottom:1rem;align-items:center;">
+          <div class="doctor-avatar" style="width:56px;height:56px;font-size:1.4rem;">${d.initial}</div>
+          <div>
+            <div style="font-weight:600;color:var(--teal-dark);">${d.specialty}</div>
+            <div class="text-muted" style="font-size:0.78rem;">${d.hospitalName || ''} • ${d.experience}</div>
+          </div>
+        </div>
+        <p style="font-size:0.85rem;color:var(--text-secondary);line-height:1.7;margin-bottom:1rem;">${d.bio}</p>
+        <div style="margin-bottom:0.8rem;">
+          <div class="form-label">Services Offered</div>
+          <ul style="list-style:none;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:0.3rem;">
+            ${(d.services || []).map(s => `<li style="font-size:0.78rem;color:var(--text-secondary);">✅ ${s}</li>`).join('')}
+          </ul>
+        </div>
+        <div style="font-size:0.8rem;color:var(--text-muted);">🕐 <strong>Availability:</strong> ${d.availability}</div>
+        <div style="font-size:0.8rem;color:var(--text-muted);margin-top:0.3rem;">📞 <strong>Phone:</strong> ${d.phone}</div>
+      `;
+            document.getElementById('book-btn').onclick = () => {
+                sessionStorage.setItem('mv_selected_doctor', String(docId));
+                window.location.href = 'appointment.html';
+            };
+            document.getElementById('doctor-modal').classList.add('active');
+        }
+
+        function closeModal() {
+            document.getElementById('doctor-modal').classList.remove('active');
+        }
+
+        document.getElementById('doctor-modal').addEventListener('click', function (e) {
+            if (e.target === this) closeModal();
+        });
+
+        // Load from API
+        async function init() {
+            try {
+                [hospitals, doctors] = await Promise.all([apiGetHospitals(), apiGetDoctors()]);
+                // normalise hospitalName for display
+                doctors.forEach(d => { d.hospitalName = d.hospitalName || ''; });
+                renderHospitals(hospitals);
+                renderDoctors(doctors);
+            } catch (e) {
+                document.getElementById('hospitals-container').innerHTML = `<p style="color:red">Could not load data. Is the backend running?</p>`;
+            }
+        }
+        init();
+    </script>
+</body>
+
+</html>
